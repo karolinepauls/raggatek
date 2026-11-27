@@ -1,0 +1,84 @@
+[project]
+name = "api"
+version = "0.1.0"
+description = "FastAPI application"
+requires-python = ">=3.13"
+dependencies = [
+    "alembic>=1.20.1",
+    "fastapi>=0.165.0",
+    "httpx2>=2.16.2",
+    "logstruct>=0.2.1",
+    "psycopg[binary]>=3.3.9",
+    "sqlalchemy[asyncio]>=2.1.9",
+    "tenacity>=9.2.1",
+    "typenv>=0.2.0",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[dependency-groups]
+dev = [
+    "ipython>=9.19.1",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-httpx2>=1.0.0",
+    "ruff>=0.17.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 110
+fix = true
+
+[tool.ruff.lint]
+select = [
+    "F",        # Pyflakes rules
+    "W",        # PyCodeStyle warnings
+    "E",        # PyCodeStyle errors
+    "ASYNC",    # flake8-async
+    "I",        # Sort imports properly
+    "UP",       # Warn if certain things can changed due to newer Python versions
+    "C4",       # Catch incorrect use of comprehensions, dict, list, etc
+    "FA",       # Enforce from __future__ import annotations
+    "ISC",      # Good use of string concatenation
+    "ICN",      # Use common import conventions
+    "RET",      # Good return practices
+    "SIM",      # Common simplification rules
+    "TID",      # Some good import practices
+    "PTH",      # Use pathlib instead of os.path
+    "NPY",      # Some numpy-specific things
+    "FURB",     # Suggest more idiomatic Python patterns
+    "TD",       # TODO comments
+]
+ignore = [
+]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = [
+    "F401", # unused import (without `__all__`)
+]
+
+[tool.mypy]
+python_version = 3.13
+pretty = true
+# https://mypy.readthedocs.io/en/stable/error_code_list2.html
+strict_equality = true
+disallow_any_generics = true
+disallow_untyped_calls = true
+disallow_untyped_defs = true
+disallow_any_unimported = true
+warn_return_any = true
+warn_unused_configs = true
+warn_unused_ignores = true
+
+[tool.pytest.ini_options]
+addopts = "-vv --showlocals"
+testpaths = [
+    "tests",
+]
+asyncio_mode = "auto"
+asyncio_debug = true

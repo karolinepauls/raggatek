@@ -1,0 +1,73 @@
+services:
+  api: &api
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
+    environment:
+      ENVIRONMENT: dev
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./api:/api
+    ulimits:
+      nofile:
+        soft: 10000
+        hard: 10000
+    depends_on:
+      db:
+        condition: service_healthy
+
+
+  # Start:
+  # docker compose up -d shell
+  #
+  # Obain a shell:
+  # docker compose exec shell bash
+  shell:
+    <<: *api
+    command: |
+      bash -c '
+      echo "To enter the shell container, execute:
+      docker compose exec shell bash"
+
+      sleep infinity'
+    ports: []
+    stop_grace_period: '0s'
+    # In docker-compose.override.yml you can add a homedir mapping to a host directory, where you can copy
+    # your dotfiles:
+    # volumes:
+    #   - "/home/<username>/shell-home:/home/user"
+    # env:
+    #   - HOME=/home/user
+
+
+  migrate:
+    <<: *api
+    profiles:
+      - migrate
+    command: alembic upgrade head
+    ports: []
+    depends_on:
+      db:
+        condition: service_healthy
+
+
+  db:
+    image: postgres:18.4
+    command: postgres -c max_connections=500
+    env_file:
+      - api/env/postgres.env
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U api"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+
+volumes:
+  pgdata:

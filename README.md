@@ -1,0 +1,81 @@
+# Truly minimal fastapi template
+
+A truly minimal FastAPI backend template.
+
+## Opinions
+
+### App Opinions
+
+- **Containers:** Non-root UID=1000 execution with volume caching; dedicated `shell` container available for development
+  tasks and LSP servers.
+- **Project layout:** Backend in the `api` dir. Flat application layout without the redundant `api/src` directory (`src`
+  is only helpful in libraries where tests must not import workdir files).
+- **API base**: `api/`, making resource paths look like `api/v0/some-resource/...`
+- **CORS** configured via comma-separated `CORS_ORIGINS` with no unsafe default in code (`api/env/common.env` provides
+  dev defaults only).
+- **Logging:** `logstruct` structured logging paired with FastAPI request context scopes via `logstruct.context_scope`.
+  When logging record IDs, `public_id`, rather than `id` is used.
+- **Config:** `typenv` used rather than FastAPI's config, since the former supports multiple env files. Env files loaded
+  by the app to support env changes without container restarts.
+- SQLAlchemy 2.0 with native PostgreSQL types (`PGUUID`, `JSONB`, `TIMESTAMPTZ`).
+- BIGINT PKs (`id`) with indexed public-facing UUIDs (`public_id`).
+- Makefile used. App commands are prefixed with `api`, in case one wants to add a frontend.
+
+### Testing/checking opinions
+
+- Mypy, Pytest and Ruff used. Check pyproject.toml for configuration.
+- **Fast template database restoration:** The test database runs migrations and saves the result in a template database,
+  which is then used to quickly restore the test DB between tests.
+- **HTTP transport mocking (`pytest-httpx2`):** Uses `httpx2_mock` (`respx.Router`) to intercept `httpcore2` transport
+  calls without monkeypatching client classes.
+
+### No opinions/exercise for the reader
+
+- Frontend is missing.
+- Authentication is omitted.
+- No metrics/telemetry library.
+
+## Quickstart
+
+### Start the stack
+
+```bash
+# Start the database and the API  (runs Alembic migrations via the migrate profile)
+make dev PROFILE=migrate
+# Same but in background
+make dev-bg PROFILE=migrate
+```
+This runs:
+* **API:** `http://localhost:8000` (Docs: `http://localhost:8000/docs`)
+* **PostgreSQL:** `localhost:5432`
+
+### Get a shell
+
+```bash
+# Start a shell to interact with the API project anyhow.
+make shell
+```
+Underneath this starts a new shell in a special `shell` container.
+
+To make the shell feel like your own, check the `docker-compose.override.example.yml` file.
+
+### Interactive API Debugging
+```bash
+# Run API with an interactive TTY and hot-reloading with pdbpp installed
+make api-tty
+```
+
+## Testing, linting, typechecking commands
+
+All quality and test commands execute inside containerised environments:
+
+```bash
+# Run all backend checks (lint, format, typecheck, tests)
+make api-check
+make api-check FIX=1    # FIX=1 enables Ruff auto-fixes
+
+# Targeted commands
+make api-test
+make api-typecheck      # Run MyPy type checking
+make api-lint FIX=1     # Run Ruff (with Ruff auto-fixes on)
+```

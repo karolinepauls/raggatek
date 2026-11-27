@@ -1,0 +1,23 @@
+services:
+  shell:
+    volumes:
+      - "/home/<YOUR_USER>/shell-home:/home/user"
+    environment:
+      - HOME=/home/user
+
+  lsp:
+    build:
+      context: .
+      dockerfile: Dockerfile-lsp
+    tty: true
+    volumes:
+      - ".:/home/<PROJECT_ROOT>"
+    working_dir: "/home/<PROJECT_ROOT>"
+    environment:
+      - PSCOLOUR=1;30;4m
+      - PYTHONPATH=.:/home/<PROJECT_ROOT>/api
+    ports:
+      - 20000:20000
+    env_file:
+      - api/env/postgres.env
+      - api/env/common.env
