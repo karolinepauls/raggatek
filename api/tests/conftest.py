@@ -33,9 +33,10 @@ CREATE_TEST_DB_FROM_TEMPLATE = text(f"CREATE DATABASE {TEST_DB_NAME} TEMPLATE {T
 
 @pytest.fixture(scope="session", autouse=True)
 def auto_configure_test_env() -> None:
-    """Set test environment and db."""
+    """Set test environment, db, and vector collection."""
     config.ENVIRONMENT = config.Environment.test
     config.POSTGRES_DB = TEST_DB_NAME
+    config.QDRANT_COLLECTION = "test_documents"
 
     db.recreate_engine_and_session()
 
