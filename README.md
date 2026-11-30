@@ -7,10 +7,17 @@ Semantic document indexing service with omnisearch.
 
 - Postgres as the main DB - connect via `make db`.
 - Qdrant for embeddings and full text search - Dashboard at: http://localhost:6333/dashboard
-- Check **Quickstart** below.
+- To start the stack, check **Quickstart** below.
+- To load data, run e.g. `./scripts/load_bbc.py 1 20` to load files from 1 to 20. You will need to provide
+  `OPENROUTER_API_KEY=` in ./api/env/local.env. Ideally, restrict this key's budget to $20. It's plenty for our use.
+- To monitor the app, `docker compose logs -f`
 
+## Implementation-specific decisions
 
-## Assumptions/Opinions (coming from the not-yet-released project template)
+- **DIY**: instead of heavy dependencies, most 3rd party API client code is generated. This was actually suggested by
+  the agent. A sign of our times.
+
+## Assumptions/Opinions (coming from my not-yet-released project template)
 
 ### App Opinions
 

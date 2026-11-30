@@ -9,8 +9,8 @@ from api.clients.openrouter import (
     OpenRouterRateLimitError,
     OpenRouterServerError,
     OpenRouterTimeoutError,
+    create_chat_completion,
     create_embeddings,
-    create_summary,
 )
 from api.clients.qdrant import (
     QdrantAPIError,
@@ -34,8 +34,8 @@ __all__ = [
     "QdrantError",
     "QdrantNetworkError",
     "QdrantTimeoutError",
+    "create_chat_completion",
     "create_embeddings",
-    "create_summary",
     "delete_document_points",
     "ensure_collection",
     "retry_rate_limit",

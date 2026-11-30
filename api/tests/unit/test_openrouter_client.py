@@ -6,8 +6,9 @@ import respx
 from api import config
 from api.clients.openrouter import (
     OpenRouterAPIError,
+    OpenRouterRateLimitError,
+    create_chat_completion,
     create_embeddings,
-    create_summary,
 )
 
 
@@ -45,7 +46,7 @@ async def test_create_embeddings_upstream_error(httpx2_mock: respx.Router) -> No
         await create_embeddings(["some text"])
 
 
-async def test_create_summary_success(httpx2_mock: respx.Router) -> None:
+async def test_create_chat_completion_success(httpx2_mock: respx.Router) -> None:
     httpx2_mock.post(f"{config.OPENROUTER_BASE_URL}/chat/completions").respond(
         200,
         json={
@@ -53,27 +54,41 @@ async def test_create_summary_success(httpx2_mock: respx.Router) -> None:
                 {
                     "message": {
                         "role": "assistant",
-                        "content": "This is a concise summary of the document.",
+                        "content": "Model output response text.",
                     }
                 }
             ]
         },
     )
 
-    summary = await create_summary("Long document text content.")
-    assert summary == "This is a concise summary of the document."
+    result = await create_chat_completion(
+        messages=[{"role": "user", "content": "Hello"}],
+        model="google/gemma-4-26b-a4b-it:free",
+    )
+    assert result == "Model output response text."
 
 
-async def test_create_summary_rate_limit_returns_none(httpx2_mock: respx.Router) -> None:
+async def test_create_chat_completion_rate_limit_raises_error(httpx2_mock: respx.Router) -> None:
     httpx2_mock.post(f"{config.OPENROUTER_BASE_URL}/chat/completions").respond(
         429,
-        text="Rate limit exceeded on free tier",
+        text="Rate limit exceeded",
     )
 
-    summary = await create_summary("Long document text content.")
-    assert summary is None
+    with pytest.raises(OpenRouterRateLimitError):
+        await create_chat_completion(
+            messages=[{"role": "user", "content": "Hello"}],
+            model="google/gemma-4-26b-a4b-it:free",
+        )
 
 
-async def test_create_summary_empty_text() -> None:
-    summary = await create_summary("   ")
-    assert summary is None
+async def test_create_chat_completion_upstream_error(httpx2_mock: respx.Router) -> None:
+    httpx2_mock.post(f"{config.OPENROUTER_BASE_URL}/chat/completions").respond(
+        500,
+        text="Internal server error",
+    )
+
+    with pytest.raises(OpenRouterAPIError):
+        await create_chat_completion(
+            messages=[{"role": "user", "content": "Hello"}],
+            model="google/gemma-4-26b-a4b-it:free",
+        )

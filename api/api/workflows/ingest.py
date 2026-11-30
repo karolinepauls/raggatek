@@ -9,8 +9,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.exc import StaleDataError
 
-from api import db
-from api.clients.openrouter import OpenRouterAPIError, create_embeddings, create_summary
+from api import config, db
+from api.clients.openrouter import (
+    OpenRouterAPIError,
+    OpenRouterRateLimitError,
+    create_chat_completion,
+    create_embeddings,
+)
 from api.clients.qdrant import (
     QdrantError,
     delete_document_points,
@@ -23,6 +28,72 @@ from api.models import Document
 log = logstruct.getLogger(__name__)
 
 MAX_EMBEDDING_FAILURES = 3
+MAX_SUMMARY_LENGTH = 1000
+
+SUMMARY_SYSTEM_PROMPT = (
+    "You are a helpful assistant for wealth advisors. "
+    "Provide a concise 2-3 sentence summary capturing the key information of the document "
+    f"(under {MAX_SUMMARY_LENGTH} characters)."
+)
+
+
+def _validate_and_format_summary(summary: str) -> str:
+    cleaned = summary.strip()
+    if len(cleaned) > MAX_SUMMARY_LENGTH:
+        return cleaned[:MAX_SUMMARY_LENGTH].rstrip()
+    return cleaned
+
+
+async def create_summary(
+    text: str,
+    primary_model: str = config.OPENROUTER_SUMMARY_MODEL,
+    fallback_model: str = config.OPENROUTER_SUMMARY_FALLBACK_MODEL,
+) -> str | None:
+    """Generate a concise summary using the primary model with fallback on rate limits or errors.
+
+    Validates that the returned summary does not exceed MAX_SUMMARY_LENGTH characters.
+    Catches failures non-critically, returning None on failure.
+    """
+    clean_text = text.strip()
+    if not clean_text:
+        return None
+
+    messages = [
+        {"role": "system", "content": SUMMARY_SYSTEM_PROMPT},
+        {"role": "user", "content": clean_text},
+    ]
+
+    # Primary attempt (typically free tier)
+    try:
+        raw_summary = await create_chat_completion(messages=messages, model=primary_model)
+        return _validate_and_format_summary(raw_summary)
+    except OpenRouterRateLimitError as exc:
+        log.warning(
+            "Primary summary model hit rate limit, attempting fallback model",
+            primary_model=primary_model,
+            fallback_model=fallback_model,
+            error=str(exc),
+        )
+    except OpenRouterAPIError as exc:
+        log.warning(
+            "Primary summary model failed, attempting fallback model",
+            primary_model=primary_model,
+            fallback_model=fallback_model,
+            error=str(exc),
+        )
+
+    # Fallback attempt
+    try:
+        raw_summary = await create_chat_completion(messages=messages, model=fallback_model)
+        log.info("Summary generated successfully using fallback model", fallback_model=fallback_model)
+        return _validate_and_format_summary(raw_summary)
+    except (OpenRouterRateLimitError, OpenRouterAPIError) as exc:
+        log.warning(
+            "Fallback summary model also failed, skipping summary",
+            fallback_model=fallback_model,
+            error=str(exc),
+        )
+        return None
 
 
 async def ingest_document(document_id: UUID) -> None:

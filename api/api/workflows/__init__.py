@@ -2,6 +2,6 @@
 
 from __future__ import annotations
 
-from api.workflows.ingest import ingest_document
+from api.workflows.ingest import MAX_SUMMARY_LENGTH, create_summary, ingest_document
 
-__all__ = ["ingest_document"]
+__all__ = ["MAX_SUMMARY_LENGTH", "create_summary", "ingest_document"]

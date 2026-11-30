@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api import config
 from api.models import Client, Document
-from api.workflows.ingest import ingest_document
+from api.workflows.ingest import MAX_SUMMARY_LENGTH, create_summary, ingest_document
 
 
 async def test_ingest_document_happy_path(
@@ -200,3 +200,37 @@ async def test_ingest_document_embedding_failure_transitions_to_failed(
     await session.refresh(doc)
     assert doc.state == "failed"
     assert doc.embedding_failure_count == 3
+
+
+async def test_create_summary_fallback_on_primary_rate_limit(httpx2_mock: respx.Router) -> None:
+    httpx2_mock.post(
+        f"{config.OPENROUTER_BASE_URL}/chat/completions",
+        json__model=config.OPENROUTER_SUMMARY_MODEL,
+    ).respond(429, text="Rate limit exceeded")
+
+    httpx2_mock.post(
+        f"{config.OPENROUTER_BASE_URL}/chat/completions",
+        json__model=config.OPENROUTER_SUMMARY_FALLBACK_MODEL,
+    ).respond(
+        200,
+        json={"choices": [{"message": {"content": "Fallback summary from Mistral Nemo."}}]},
+    )
+
+    summary = await create_summary("Some document content.")
+    assert summary == "Fallback summary from Mistral Nemo."
+
+
+async def test_create_summary_empty_text() -> None:
+    assert await create_summary("   ") is None
+
+
+async def test_create_summary_validates_and_caps_max_length(httpx2_mock: respx.Router) -> None:
+    excessively_long_summary = "A" * 1500
+    httpx2_mock.post(f"{config.OPENROUTER_BASE_URL}/chat/completions").respond(
+        200,
+        json={"choices": [{"message": {"content": excessively_long_summary}}]},
+    )
+
+    summary = await create_summary("Short doc.")
+    assert summary is not None
+    assert len(summary) == MAX_SUMMARY_LENGTH

@@ -1,4 +1,4 @@
-"""OpenRouter API client for embeddings and document summarisation.
+"""OpenRouter API client for embeddings and completions.
 
 Rationale for custom client:
 - Reuses the project's standard `httpx2` library (0 added bytes vs ~2.5MB for the official SDK).
@@ -83,6 +83,7 @@ def _translate_status_code(status_code: int, message: str) -> None:
         raise OpenRouterServerError(f"OpenRouter upstream server error ({status_code}): {message}")
     if status_code >= 400:
         raise OpenRouterAPIError(f"OpenRouter client error ({status_code}): {message}")
+    raise OpenRouterAPIError(f"OpenRouter returned unexpected error ({status_code}): {message}")
 
 
 @retry_transient(OpenRouterNetworkError, OpenRouterServerError)
@@ -122,64 +123,41 @@ async def create_embeddings(
     return [item["embedding"] for item in items]
 
 
-async def create_summary(
-    text: str,
-    model: str | None = None,
-) -> str | None:
-    """Generate a concise summary of a document.
-
-    Catches rate limits and upstream failures non-critically, returning None on failure.
-    """
-    if not text.strip():
-        return None
-
+@retry_transient(OpenRouterNetworkError, OpenRouterServerError)
+async def create_chat_completion(
+    messages: Sequence[dict[str, str]],
+    model: str,
+    max_tokens: int = 250,
+    temperature: float = 0.2,
+) -> str:
+    """Execute a generic chat completion request via OpenRouter."""
     client = get_client()
-    model_name = model or config.OPENROUTER_SUMMARY_MODEL
     payload: dict[str, Any] = {
-        "model": model_name,
-        "messages": [
-            {
-                "role": "system",
-                "content": (
-                    "You are a helpful assistant for wealth advisors. "
-                    "Provide a concise 2-3 sentence summary capturing the key information of the document."
-                ),
-            },
-            {
-                "role": "user",
-                "content": text,
-            },
-        ],
-        "max_tokens": 250,
-        "temperature": 0.2,
+        "model": model,
+        "messages": list(messages),
+        "max_tokens": max_tokens,
+        "temperature": temperature,
     }
 
     async with _semaphore:
         try:
-            try:
-                response = await client.post(
-                    "/chat/completions",
-                    json=payload,
-                    headers=_get_headers(),
-                )
-            except httpx2.TimeoutException as exc:
-                raise OpenRouterTimeoutError(f"OpenRouter summary request timed out: {exc}") from exc
-            except httpx2.NetworkError as exc:
-                raise OpenRouterNetworkError(f"OpenRouter summary network error: {exc}") from exc
+            response = await client.post(
+                "/chat/completions",
+                json=payload,
+                headers=_get_headers(),
+            )
+        except httpx2.TimeoutException as exc:
+            raise OpenRouterTimeoutError(f"OpenRouter chat completion timed out: {exc}") from exc
+        except httpx2.NetworkError as exc:
+            raise OpenRouterNetworkError(f"OpenRouter chat completion network error: {exc}") from exc
 
-            if response.is_error:
-                _translate_status_code(response.status_code, response.text)
+    if response.is_error:
+        _translate_status_code(response.status_code, response.text)
 
-            data = response.json()
-            choices = data.get("choices", [])
-            if choices:
-                summary_content = choices[0].get("message", {}).get("content")
-                if summary_content:
-                    return str(summary_content).strip()
-            return None
-        except OpenRouterRateLimitError:
-            log.warning("Summary generation skipped due to OpenRouter rate limit", model=model_name)
-            return None
-        except OpenRouterAPIError as exc:
-            log.warning("Summary generation failed upstream", error=str(exc), model=model_name)
-            return None
+    data = response.json()
+    choices = data.get("choices", [])
+    if choices:
+        content = choices[0].get("message", {}).get("content")
+        if content:
+            return str(content).strip()
+    raise OpenRouterAPIError("OpenRouter response contained no choices or empty content")

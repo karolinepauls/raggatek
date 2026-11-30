@@ -41,6 +41,9 @@ OPENROUTER_API_KEY = env.str("OPENROUTER_API_KEY", default="")
 OPENROUTER_BASE_URL = env.str("OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v1")
 OPENROUTER_EMBEDDING_MODEL = env.str("OPENROUTER_EMBEDDING_MODEL", default="perplexity/pplx-embed-v1-0.6b")
 OPENROUTER_SUMMARY_MODEL = env.str("OPENROUTER_SUMMARY_MODEL", default="google/gemma-4-26b-a4b-it:free")
+OPENROUTER_SUMMARY_FALLBACK_MODEL = env.str(
+    "OPENROUTER_SUMMARY_FALLBACK_MODEL", default="mistralai/mistral-nemo"
+)
 OPENROUTER_CONCURRENCY = env.int("OPENROUTER_CONCURRENCY", default=5)
 
 QDRANT_HOST = env.str("QDRANT_HOST", default="qdrant")
