@@ -26,6 +26,7 @@ class DocumentResponse(DocumentBase):
     state: str
     embedding_failure_count: int
     summary_failure_count: int
+    summary: str | None = None
     created_at: datetime
     updated_at: datetime | None = None
 

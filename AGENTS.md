@@ -56,6 +56,8 @@ Keep reusable pydantic schemas in `api/api/schemas.py` (e.g. `Cursor` for keyset
 - Use exception hierarchies (e.g. for a hypothetical "Duff" API client: `DuffAPIError`, `DuffAPINetworkError(DuffAPIError)`, `DuffAPIConnectionError(DuffAPINetworkError)` and `DuffAPITimeoutError(DuffAPINetworkError)`) to avoid repetitive union catches across view handlers and retry predicates.
 - **Isolated Retries:** Separate Tenacity retry decorators for rate limits (`HTTP 429`) and server/transport errors (`HTTP 5xx`, connection failures) so their retry counters and backoff schedules remain independent.
 - **Upstream Error Translation:** Translate upstream integration failures (5xx and network drops) to appropriate client/dependency error codes (such as `HTTP 424 Failed Dependency`) rather than bubbling 5xx errors that trigger internal error alerts in Sentry.
+- **Custom lightweight clients vs heavy third-party SDKs (e.g. OpenRouter):**
+  Weigh custom light clients using standardised libraries (`httpx2`) and patterns (retries) over pulling a dependency. Ask for confirmation.
 
 ### Logging
 
@@ -126,9 +128,9 @@ Polymorphism can be done in more ways than just subclassing
 - `functools.singledispatch` - use to dispatch on type
 
 ### Dependencies
-Let the user install and manage dependencies. All backend containers will be built with all dependencies installed.
+Ask before adding depenencies. Use `uv`: `docker compose exec shell uv ...`.
 
-- Ask whether to pull depenencies like `EmailStr` which requires `email-validator`. If so, add it with `uv`
+Ask whether to pull depenencies like `EmailStr` which requires `email-validator`. If so, add it with `uv`.
 
 ### Import Conventions
 - Avoid inline imports

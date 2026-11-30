@@ -36,6 +36,7 @@ class Document(Base):
         nullable=False, default=0
     )  # Counts embedding job failures, not individual embedding call failures.
     summary_failure_count: Mapped[int] = mapped_column(nullable=False, default=0)
+    summary: Mapped[str | None] = mapped_column(nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

@@ -5,6 +5,7 @@ description = "FastAPI application"
 requires-python = ">=3.13"
 dependencies = [
     "alembic>=1.20.1",
+    "chonkie>=1.7.0",
     "email-validator>=2.2.0",
     "fastapi>=0.165.0",
     "httpx2>=2.16.2",
@@ -83,3 +84,5 @@ testpaths = [
 ]
 asyncio_mode = "auto"
 asyncio_debug = true
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"

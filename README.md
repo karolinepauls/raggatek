@@ -1,8 +1,16 @@
-# Truly minimal fastapi template
+# Omni-Doc
 
-A truly minimal FastAPI backend template.
+Semantic document indexing service with omnisearch.
 
-## Opinions
+
+**tl;dr:**:
+
+- Postgres as the main DB - connect via `make db`.
+- Qdrant for embeddings and full text search - Dashboard at: http://localhost:6333/dashboard
+- Check **Quickstart** below.
+
+
+## Assumptions/Opinions (coming from the not-yet-released project template)
 
 ### App Opinions
 

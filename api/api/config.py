@@ -37,6 +37,21 @@ POSTGRES_POOL_RECYCLE = env.int("POSTGRES_POOL_RECYCLE", default=10)
 
 CORS_ORIGINS: list[str] = env.list("CORS_ORIGINS", default=[])
 
+OPENROUTER_API_KEY = env.str("OPENROUTER_API_KEY", default="")
+OPENROUTER_BASE_URL = env.str("OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v1")
+OPENROUTER_EMBEDDING_MODEL = env.str("OPENROUTER_EMBEDDING_MODEL", default="perplexity/pplx-embed-v1-0.6b")
+OPENROUTER_SUMMARY_MODEL = env.str("OPENROUTER_SUMMARY_MODEL", default="google/gemma-4-26b-a4b-it:free")
+OPENROUTER_CONCURRENCY = env.int("OPENROUTER_CONCURRENCY", default=5)
+
+QDRANT_HOST = env.str("QDRANT_HOST", default="qdrant")
+QDRANT_PORT = env.int("QDRANT_PORT", default=6333)
+QDRANT_COLLECTION = env.str("QDRANT_COLLECTION", default="documents")
+
+
+def qdrant_url() -> str:
+    """Build Qdrant REST base URL."""
+    return f"http://{QDRANT_HOST}:{QDRANT_PORT}"
+
 
 def postgres_url(db: str | None = None) -> str:
     """Build Postgres connection URL to the selected ``db`` or ``POSTGRES_DB`` by default."""
