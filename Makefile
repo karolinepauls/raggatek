@@ -2,7 +2,7 @@ PROFILE ?=
 PROFILE_FLAG = $(if $(PROFILE),--profile $(PROFILE))
 FIX ?= 0
 
-.PHONY: build dev api-tty api-lint api-format api-typecheck api-test api-check
+.PHONY: build dev dev-bg shell api-tty api-lint api-format api-typecheck api-test api-check
 
 # Containers
 build:

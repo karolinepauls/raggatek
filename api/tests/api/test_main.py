@@ -9,11 +9,11 @@ from api import config, db
 
 
 async def test_health(
-    client_wrapped_view_errors: AsyncClient,
+    api_wrapped_view_errors: AsyncClient,
     session: AsyncSession,
     request: FixtureRequest,
 ) -> None:
-    response_ok = await client_wrapped_view_errors.get("/health")
+    response_ok = await api_wrapped_view_errors.get("/health")
     response_ok.raise_for_status()
 
     request.addfinalizer(db.recreate_engine_and_session)
@@ -21,5 +21,5 @@ async def test_health(
         await db.engine.dispose()
         db.recreate_engine_and_session()
 
-        response_err = await client_wrapped_view_errors.get("/health")
+        response_err = await api_wrapped_view_errors.get("/health")
         assert response_err.status_code == HTTPStatus.INTERNAL_SERVER_ERROR

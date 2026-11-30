@@ -1,5 +1,7 @@
-from api.models.example import Example
+from api.models.client import Client
+from api.models.document import Document
 
 __all__ = [
-    "Example",
+    "Client",
+    "Document",
 ]

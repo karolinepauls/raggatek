@@ -217,7 +217,7 @@ pg_insert(T).values(values_from_input_schema).on_conflict_do_update(index_elemen
 - Configure async session makers with `expire_on_commit=False` to prevent `MissingGreenlet` errors when accessing model attributes following commits in async handlers.
 - Eager-load relationships used in response schemas (`joinedload(Document.client)`) to avoid async lazy-load errors when a response field reads a related model's attribute (e.g. `DocumentResponse.client_id` reads `client.pub_id`).
 - Let the user generate and run database migrations (unless asked otherwise).
-- When generating alembic migrations via autogenerate, pass a short revision id that is a human-readable alphanumeric string with underscores, up to 32 characters total (using `--rev-id`). If a migration requires changes, downgrade in the database and remove the migration script before re-generating.
+- When generating alembic migrations via autogenerate, pass a short revision id that is a human-readable alphanumeric string with underscores, up to 32 characters total (using `--rev-id`). If a migration requires changes, downgrade in the database and remove the migration script before re-generating. Example exec in the shell container: `alembic revision -m 'Add client and document' --rev-id 'client_document' --autogenerate`.
 - **Keyset Pagination ($N+1$ Lookahead):**
   - Use keyset/cursor pagination on indexed columns (e.g. `created_at`) rather than `OFFSET`.
   - Fetch `limit + 1` records: if $N+1$ records are returned, trim to $N$ and use the $(N+1)$-th element's timestamp as the `next_cursor` (paired with `created_at <= cursor`). If $\le N$ records are returned, `next_cursor` is `None`.

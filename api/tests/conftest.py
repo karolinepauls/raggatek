@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import AsyncGenerator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engin
 
 from alembic import command
 from api import config, db, main
+from api.models import Client, Document
 
 PROJECT_ROOT = Path(__file__).parent.parent
 
@@ -109,12 +111,55 @@ def make_api_client(app: FastAPI, raise_app_exceptions: bool = True) -> AsyncCli
 
 
 @pytest.fixture
-async def client_wrapped_view_errors(app: FastAPI) -> AsyncGenerator[AsyncClient]:
-    async with make_api_client(app, raise_app_exceptions=False) as client:
-        yield client
+async def api_wrapped_view_errors(app: FastAPI) -> AsyncGenerator[AsyncClient]:
+    async with make_api_client(app, raise_app_exceptions=False) as client_instance:
+        yield client_instance
 
 
 @pytest.fixture
-async def client(app: FastAPI) -> AsyncGenerator[AsyncClient]:
-    async with make_api_client(app) as client:
-        yield client
+async def api(app: FastAPI) -> AsyncGenerator[AsyncClient]:
+    async with make_api_client(app) as client_instance:
+        yield client_instance
+
+
+async def create_documents(
+    session: AsyncSession,
+    client: Client,
+    count: int = 5,
+) -> list[Document]:
+    base_time = datetime.now(UTC)
+    docs = [
+        Document(
+            client_id=client.priv_id,
+            title=f"Doc {i}",
+            content=f"Content {i}",
+            created_at=base_time - timedelta(minutes=i),
+        )
+        for i in range(count)
+    ]
+    session.add_all(docs)
+    await session.commit()
+    for doc in docs:
+        await session.refresh(doc)
+    return docs
+
+
+@pytest.fixture
+async def client(session: AsyncSession) -> Client:
+    c = Client(
+        first_name="John",
+        last_name="Doe",
+        email="john.doe@example.com",
+    )
+    session.add(c)
+    await session.commit()
+    await session.refresh(c)
+    return c
+
+
+@pytest.fixture
+async def documents(
+    session: AsyncSession,
+    client: Client,
+) -> list[Document]:
+    return await create_documents(session, client, count=5)
