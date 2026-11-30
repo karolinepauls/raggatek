@@ -25,7 +25,7 @@ engine = create_async_engine()
 Session = sqlalchemy_asyncio.async_sessionmaker(bind=engine, expire_on_commit=False)
 
 
-def recreate_engine_and_session():
+def recreate_engine_and_session() -> None:
     global engine
     engine = create_async_engine()
     Session.configure(bind=engine, expire_on_commit=False)

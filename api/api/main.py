@@ -58,5 +58,5 @@ async def health(
     session: AsyncSession,
 ) -> HealthResponse:
     """Health endpoint verifying DB connectivity."""
-    resp = await session.execute(select(1))
+    await session.execute(select(1))
     return HealthResponse(status="ok")
