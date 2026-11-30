@@ -22,6 +22,34 @@ Complexity ALWAYS needs to pay for itself, therefore:
 - If a function implements a multi-step procedure, it can remain a single long function, divided into blocks
 - Prefer decoupling over reuse, but don't duplicate unnecessarily - e.g. test fixtures exist for a reason - use them.
 
+### Project layout
+Models: all in api/models/. Register models in `api/models/__init__.py`. When importing models anywhere else in the project, always import them on top of the file from `api.models`.
+API: view dir structure follows api path structure.
+
+### Update schemas (PUT requests with all-optional fields)
+Use `MISSING` for optional update fields: `field: T | MISSING = Field(default=MISSING)` (no `# type: ignore[assignment]` needed). Views use `model_dump(exclude_unset=True)` to distinguish "not provided" from "explicitly null".
+
+### UPSERT (create-or-update)
+Use Postgres `pg_insert().on_conflict_do_update().returning()` for true atomic upserts:
+```python
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+insert_stmt = pg_insert(Client).values(pub_id=id, **merged)
+update_cols = {k: v for k, v in merged.items() if k not in ("pub_id", "created_at")}
+stmt = insert_stmt.on_conflict_do_update(
+    index_elements=[Client.pub_id],
+    set_=update_cols,
+)
+await session.execute(stmt)
+```
+Because `on_conflict_do_update` still attempts an INSERT, `merged` must contain values for all NOT NULL columns. Fetch the existing row first and merge provided fields with existing values for partial-update upserts.
+
+### SQLAlchemy identity map staleness
+After an async upsert/commit, SQLAlchemy's identity map may return stale ORM objects (`expire_on_commit=False`). Call `session.expire_all()` and re-fetch with `select(...)` (eager-loading relationships with `joinedload` where the response schema reads related attributes) before serialising the response.
+
+### Shared schemas
+Keep reusable pydantic schemas in `api/api/schemas.py` (e.g. `Cursor` for keyset pagination). Validate incoming cursor strings with `Cursor.model_validate(...)` rather than manual `try/except` dict parsing, and serialise with `model_dump(mode="json")` so `datetime`/`UUID` fields encode correctly.
+
 ### API Clients & External Integrations
 - Prefer module-level functions over client classes unless maintaining stateful session instances is strictly necessary.
 - Global concurrency controls (such as `asyncio.Semaphore`) and client instances must be shared at module level rather than instantiated per object instance.
@@ -100,6 +128,8 @@ Polymorphism can be done in more ways than just subclassing
 ### Dependencies
 Let the user install and manage dependencies. All backend containers will be built with all dependencies installed.
 
+- Ask whether to pull depenencies like `EmailStr` which requires `email-validator`. If so, add it with `uv`
+
 ### Import Conventions
 - Avoid inline imports
 - Always import on the top of a file. If import cycles happen, let the user resolve them.
@@ -174,8 +204,18 @@ def test_endpoint(httpx2_mock: respx.Router) -> None:
 
 - Use transactions, until instructed otherwise - then ask to revise this bit of guidance.
 - Use modern SQLAlchemy (not 1.4 and before). Use type annotations. Remember that type annotations mean that `nullable` is redundant.
-- Use Postgres UPSERT for "create or update" if available
+- Use Postgres UPSERT for "create or update" if available, like so:
+
+```
+# top of file
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+# in view/task/script code
+pg_insert(T).values(values_from_input_schema).on_conflict_do_update(index_elements=[...], set_={values_from_schema_typically_the_same}).returning(T)
+```
+
 - Configure async session makers with `expire_on_commit=False` to prevent `MissingGreenlet` errors when accessing model attributes following commits in async handlers.
+- Eager-load relationships used in response schemas (`joinedload(Document.client)`) to avoid async lazy-load errors when a response field reads a related model's attribute (e.g. `DocumentResponse.client_id` reads `client.pub_id`).
 - Let the user generate and run database migrations (unless asked otherwise).
 - When generating alembic migrations via autogenerate, pass a short revision id that is a human-readable alphanumeric string with underscores, up to 32 characters total (using `--rev-id`). If a migration requires changes, downgrade in the database and remove the migration script before re-generating.
 - **Keyset Pagination ($N+1$ Lookahead):**
@@ -188,8 +228,8 @@ def test_endpoint(httpx2_mock: respx.Router) -> None:
 
 All `docker compose exec shell ...` commands will automatically be scoped to the backend/ directory.
 
-- Run tests via `docker compose exec shell pytest tests/...`.
-- Run lints via `docker compose exec shell bash -c 'ruff check --show-fixes'`.
-- Run type checking via `docker compose exec shell bash -c 'mypy .'`.
-
-When running pytest, it's a good idea to pass --showlocals for richer tracebacks.
+- Run lints via `make api-lint FIX=1`. (FIX optional)
+- Run type checking via `make api-typecheck`.
+- Run tests via `make api-test` (runs with --showlocals).
+- Run all via `make api-check`.
+- Run custom commands (like uv) via `docker compose exec shell ...`.
