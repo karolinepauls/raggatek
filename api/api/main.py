@@ -14,6 +14,7 @@ from sqlalchemy import select
 from api import config
 from api.db import AsyncSession
 from api.v0 import v0_router
+from api.v0.search.views import router as search_router
 
 log = logstruct.getLogger(__name__)
 
@@ -55,6 +56,7 @@ if config.CORS_ORIGINS:
     )
 
 app.include_router(v0_router)
+app.include_router(search_router)
 
 
 class HealthResponse(BaseModel):

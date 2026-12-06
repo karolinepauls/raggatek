@@ -16,6 +16,16 @@ Semantic document indexing service with omnisearch.
 
 - **DIY**: instead of heavy dependencies, most 3rd party API client code is generated. This was actually suggested by
   the agent. A sign of our times.
+- Tests do not pollute the dev DB or dev document indexes, and do not start jobs in the dev worker.
+
+### Shortcuts
+
+- Semaphores are in-process rather than distributed.
+- In-process embedding vector cache.
+- DBOS running with default settings.
+- No cleanup job on doucment deletion.
+- Document text stored in Postgres rather than in a bucket.
+- Text similarity reranking is a generated hodgepodge.
 
 ## Assumptions/Opinions (coming from my not-yet-released project template)
 

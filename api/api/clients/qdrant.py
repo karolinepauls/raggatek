@@ -171,3 +171,40 @@ async def delete_document_points(
         log.warning("Network error deleting points from Qdrant", public_id=str(document_id), error=str(exc))
     except QdrantError as exc:
         log.warning("Qdrant error deleting points", public_id=str(document_id), error=str(exc))
+
+
+@retry_transient(QdrantNetworkError, QdrantTimeoutError)
+async def search_document_chunks(
+    vector: list[float],
+    limit: int = 10,
+    score_threshold: float | None = None,
+    collection_name: str | None = None,
+) -> list[dict[str, Any]]:
+    """Search vector points in Qdrant using cosine similarity."""
+    name = collection_name or config.QDRANT_COLLECTION
+    client = get_qdrant_client()
+
+    payload: dict[str, Any] = {
+        "vector": vector,
+        "limit": limit,
+        "with_payload": True,
+    }
+    if score_threshold is not None:
+        payload["score_threshold"] = score_threshold
+
+    try:
+        resp = await client.post(
+            f"/collections/{name}/points/search",
+            json=payload,
+        )
+        if resp.is_error:
+            raise QdrantAPIError(f"Failed to search points in Qdrant: {resp.text}")
+        data = resp.json()
+        result = data.get("result", [])
+        if isinstance(result, list):
+            return [item for item in result if isinstance(item, dict)]
+        return []
+    except httpx2.TimeoutException as exc:
+        raise QdrantTimeoutError(f"Timeout searching points in Qdrant: {exc}") from exc
+    except httpx2.NetworkError as exc:
+        raise QdrantNetworkError(f"Network error searching points in Qdrant: {exc}") from exc

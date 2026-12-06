@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, func
+from sqlalchemy import DateTime, Index, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -42,3 +42,25 @@ class Client(Base):
         return self.pub_id
 
     documents: Mapped[list[Document]] = relationship(back_populates="client", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        Index(
+            "ix_client_email_trgm",
+            "email",
+            postgresql_using="gin",
+            postgresql_ops={"email": "gin_trgm_ops"},
+        ),
+        Index(
+            "ix_client_name_trgm",
+            "first_name",
+            "last_name",
+            postgresql_using="gin",
+            postgresql_ops={"first_name": "gin_trgm_ops", "last_name": "gin_trgm_ops"},
+        ),
+        Index(
+            "ix_client_description_trgm",
+            "description",
+            postgresql_using="gin",
+            postgresql_ops={"description": "gin_trgm_ops"},
+        ),
+    )
