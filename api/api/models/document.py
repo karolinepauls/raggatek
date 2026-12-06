@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, ForeignKey, func
+from sqlalchemy import DateTime, ForeignKey, String, func
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -12,6 +13,13 @@ from api.db import Base
 
 if TYPE_CHECKING:
     from api.models.client import Client
+
+
+class DocumentState(StrEnum):
+    PENDING = "pending"
+    PROCESSING = "processing"
+    READY = "ready"
+    FAILED = "failed"
 
 
 class Document(Base):
@@ -31,7 +39,7 @@ class Document(Base):
     )
     title: Mapped[str] = mapped_column(nullable=False)
     content: Mapped[str] = mapped_column(nullable=False)
-    state: Mapped[str] = mapped_column(nullable=False, default="pending")
+    state: Mapped[DocumentState] = mapped_column(String, nullable=False, default=DocumentState.PENDING)
     embedding_failure_count: Mapped[int] = mapped_column(
         nullable=False, default=0
     )  # Counts embedding job failures, not individual embedding call failures.

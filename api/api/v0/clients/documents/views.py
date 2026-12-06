@@ -10,7 +10,7 @@ from sqlalchemy.orm import joinedload
 
 from api.clients.qdrant import delete_document_points
 from api.db import AsyncSession, get_async_session
-from api.models import Client, Document
+from api.models import Client, Document, DocumentState
 from api.pagination import decode_cursor, keyset_filter, paginate
 from api.v0.clients.documents.schemas import (
     DocumentCreate,
@@ -123,7 +123,7 @@ async def update_document(
         setattr(document, field, value)
     document.updated_at = datetime.now(UTC)
     if content_changed:
-        document.state = "pending"
+        document.state = DocumentState.PENDING
         document.summary = None
         await session.flush()
         await enqueue_document_ingestion_in_transaction(session, document.pub_id)

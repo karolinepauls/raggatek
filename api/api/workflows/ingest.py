@@ -27,7 +27,7 @@ from api.clients.qdrant import (
     upsert_document_chunks,
 )
 from api.ingest.chunking import chunk_document
-from api.models import Document
+from api.models import Document, DocumentState
 from api.workflows.dbos_app import DOCUMENT_QUEUE, get_dbos_client
 
 log = logstruct.getLogger(__name__)
@@ -68,7 +68,7 @@ async def step_mark_processing(document_pub_id: str) -> dict[str, str] | None:
                 log.warning("Document not found for ingestion", public_id=document_pub_id)
                 return None
 
-            document.state = "processing"
+            document.state = DocumentState.PROCESSING
             await session.commit()
             return {
                 "title": document.title,
@@ -170,9 +170,9 @@ async def step_record_embedding_failure(document_pub_id: str, error_message: str
                 return
             document.embedding_failure_count += 1
             if document.embedding_failure_count >= MAX_EMBEDDING_FAILURES:
-                document.state = "failed"
+                document.state = DocumentState.FAILED
             else:
-                document.state = "pending"
+                document.state = DocumentState.PENDING
             await session.commit()
             log.error(
                 "Embedding failure recorded",
@@ -198,7 +198,7 @@ async def step_finalise(document_pub_id: str, summary: str | None) -> None:
                 document.summary = None
             else:
                 document.summary = summary
-            document.state = "ready"
+            document.state = DocumentState.READY
             await session.commit()
             log.info("Document ingestion finalized to ready", public_id=document_pub_id)
         except StaleDataError:

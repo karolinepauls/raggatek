@@ -13,7 +13,7 @@ from sqlalchemy.orm import joinedload
 from api import db
 from api.clients.openrouter import OpenRouterAPIError, create_embeddings
 from api.clients.qdrant import QdrantError, search_document_chunks
-from api.models import Client, Document
+from api.models import Client, Document, DocumentState
 from api.v0.search.schemas import ClientSearchResult, DocumentSearchResult, SearchResult
 
 log = logstruct.getLogger(__name__)
@@ -240,7 +240,7 @@ async def search_documents(q: str, limit: int) -> list[DocumentSearchResult]:
         result = await session.execute(
             select(Document)
             .where(Document.pub_id.in_(best_matches.keys()))
-            .where(Document.state == "ready")
+            .where(Document.state == DocumentState.READY)
             .options(joinedload(Document.client))
         )
         documents = result.scalars().all()
