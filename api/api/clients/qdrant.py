@@ -11,6 +11,7 @@ Rationale for custom client:
 
 from __future__ import annotations
 
+import threading
 import uuid
 from typing import Any
 from uuid import UUID
@@ -40,18 +41,19 @@ class QdrantAPIError(QdrantError):
     """HTTP error response from Qdrant."""
 
 
-_client: httpx2.AsyncClient | None = None
+_local = threading.local()
 
 
 def get_qdrant_client() -> httpx2.AsyncClient:
-    """Return shared module-level AsyncClient for Qdrant REST API."""
-    global _client
-    if _client is None or _client.is_closed:
-        _client = httpx2.AsyncClient(
+    """Return thread-local shared AsyncClient for Qdrant REST API."""
+    client = getattr(_local, "client", None)
+    if client is None or client.is_closed:
+        client = httpx2.AsyncClient(
             base_url=config.qdrant_url(),
             timeout=httpx2.Timeout(20.0, connect=5.0),
         )
-    return _client
+        _local.client = client
+    return client
 
 
 @retry_transient(QdrantNetworkError, QdrantTimeoutError)

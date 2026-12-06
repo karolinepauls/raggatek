@@ -12,6 +12,7 @@ Rationale for custom client:
 from __future__ import annotations
 
 import asyncio
+import threading
 from collections.abc import Sequence
 from typing import Any
 
@@ -48,19 +49,27 @@ class OpenRouterServerError(OpenRouterAPIError):
     """HTTP 5xx server error from OpenRouter."""
 
 
-_semaphore = asyncio.Semaphore(config.OPENROUTER_CONCURRENCY)
-_client: httpx2.AsyncClient | None = None
+_local = threading.local()
+
+
+def _get_semaphore() -> asyncio.Semaphore:
+    sem = getattr(_local, "semaphore", None)
+    if sem is None:
+        sem = asyncio.Semaphore(config.OPENROUTER_CONCURRENCY)
+        _local.semaphore = sem
+    return sem
 
 
 def get_client() -> httpx2.AsyncClient:
-    """Return shared module-level AsyncClient instance."""
-    global _client
-    if _client is None or _client.is_closed:
-        _client = httpx2.AsyncClient(
+    """Return thread-local shared AsyncClient instance."""
+    client = getattr(_local, "client", None)
+    if client is None or client.is_closed:
+        client = httpx2.AsyncClient(
             base_url=config.OPENROUTER_BASE_URL,
             timeout=httpx2.Timeout(30.0, connect=10.0),
         )
-    return _client
+        _local.client = client
+    return client
 
 
 def _get_headers() -> dict[str, str]:
@@ -103,7 +112,7 @@ async def create_embeddings(
         "input": list(texts),
     }
 
-    async with _semaphore:
+    async with _get_semaphore():
         try:
             response = await client.post(
                 "/embeddings",
@@ -139,7 +148,7 @@ async def create_chat_completion(
         "temperature": temperature,
     }
 
-    async with _semaphore:
+    async with _get_semaphore():
         try:
             response = await client.post(
                 "/chat/completions",

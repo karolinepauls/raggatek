@@ -9,6 +9,7 @@ from httpx2 import AsyncClient
 from api.models import Client, Document
 from api.v0.clients.documents.schemas import DocumentCreate, DocumentResponse, DocumentUpdate
 from api.v0.clients.schemas import ClientCreate, ClientResponse, ClientUpdate
+from api.workflows.dbos_app import DOCUMENT_QUEUE, get_dbos_client
 from tests.api.test_clients import create_client
 
 
@@ -17,7 +18,7 @@ async def create_client_and_document(
     client_payload: ClientCreate | ClientUpdate | None = None,
     doc_payload: DocumentCreate | DocumentUpdate | None = None,
 ) -> tuple[ClientResponse, DocumentResponse]:
-    client_res = await create_client(api, client_payload)
+    client_resp = await create_client(api, client_payload)
 
     doc_data: dict[str, Any] = {
         "title": "Test Document",
@@ -26,23 +27,32 @@ async def create_client_and_document(
     if doc_payload is not None:
         doc_data.update(doc_payload.model_dump(mode="json", exclude_unset=True))
 
-    d_resp = await api.post(
-        f"/v0/clients/{client_res.id}/documents",
+    document_resp = await api.post(
+        f"/v0/clients/{client_resp.id}/documents",
         json=doc_data,
     )
-    assert d_resp.status_code == HTTPStatus.CREATED
-    doc_data_res = d_resp.json()
+    assert document_resp.status_code == HTTPStatus.CREATED
+    doc_data_res = document_resp.json()
 
-    return client_res, DocumentResponse.model_validate(doc_data_res)
+    return client_resp, DocumentResponse.model_validate(doc_data_res)
 
 
-async def test_create_document(api: AsyncClient) -> None:
+async def test_create_document_normal(api: AsyncClient) -> None:
     _, doc = await create_client_and_document(api)
     assert doc.title == "Test Document"
     assert doc.content == "This is a test document content."
     assert doc.state == "pending"
     assert doc.embedding_failure_count == 0
     assert doc.summary_failure_count == 0
+
+    # Ensure DBOS ingestion job was enqueued in transaction
+    client = get_dbos_client()
+    queued_jobs = await client.list_queued_workflows_async(queue_name=DOCUMENT_QUEUE)
+    assert len(queued_jobs) == 1
+    assert queued_jobs[0].name == "process_document_workflow"
+    assert queued_jobs[0].status == "ENQUEUED"
+    assert queued_jobs[0].input is not None
+    assert queued_jobs[0].input["args"] == (str(doc.id),)
 
 
 async def test_create_document_client_not_found(api: AsyncClient) -> None:
@@ -111,6 +121,15 @@ async def test_update_document(api: AsyncClient) -> None:
     assert data["title"] == "Updated Title"
     assert data["content"] == doc.content
     assert data["updated_at"] is not None
+
+    # Ensure DBOS re-ingestion job was enqueued for the content update
+    client = get_dbos_client()
+    queued_jobs = await client.list_queued_workflows_async(queue_name=DOCUMENT_QUEUE)
+    # 1 job from initial creation + 1 job from title update
+    assert len(queued_jobs) == 2
+    assert all(job.name == "process_document_workflow" for job in queued_jobs)
+    assert all(job.status == "ENQUEUED" for job in queued_jobs)
+    assert all(job.input is not None and job.input["args"] == (str(doc.id),) for job in queued_jobs)
 
 
 async def test_update_document_not_found(api: AsyncClient) -> None:

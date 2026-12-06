@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from typing import Literal
 
 import logstruct
@@ -15,6 +16,12 @@ from api.db import AsyncSession
 from api.v0 import v0_router
 
 log = logstruct.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+    """Manage application startup and shutdown lifecycles."""
+    yield
 
 
 async def request_log_context(request: Request) -> AsyncGenerator[None]:
@@ -35,6 +42,7 @@ async def request_log_context(request: Request) -> AsyncGenerator[None]:
 app = FastAPI(
     title="API",
     dependencies=[Depends(request_log_context)],
+    lifespan=lifespan,
 )
 
 if config.CORS_ORIGINS:

@@ -50,6 +50,14 @@ services:
       db:
         condition: service_healthy
 
+  worker:
+    <<: *api
+    command: python -m api.worker
+    ports: []
+    depends_on:
+      db:
+        condition: service_healthy
+
   qdrant:
     image: qdrant/qdrant:v1.13.4
     ports:

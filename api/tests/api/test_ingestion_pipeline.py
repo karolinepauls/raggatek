@@ -58,7 +58,7 @@ async def test_ingest_document_happy_path(
         },
     )
 
-    await ingest_document(doc.pub_id)
+    await ingest_document(doc.pub_id, wait=True)
 
     await session.refresh(doc)
     assert doc.state == "ready"
@@ -99,7 +99,7 @@ async def test_ingest_document_summary_failure_keeps_document_ready(
         text="Rate limited on free tier",
     )
 
-    await ingest_document(doc.pub_id)
+    await ingest_document(doc.pub_id, wait=True)
 
     await session.refresh(doc)
     assert doc.state == "ready"
@@ -146,7 +146,7 @@ async def test_api_document_creation_triggers_background_ingestion(
                 {
                     "message": {
                         "role": "assistant",
-                        "content": "Summary generated via FastAPI BackgroundTasks.",
+                        "content": "Summary generated via DBOS workflow.",
                     }
                 }
             ]
@@ -160,10 +160,15 @@ async def test_api_document_creation_triggers_background_ingestion(
     assert resp.status_code == 201
     doc_id = resp.json()["id"]
 
-    # Starlette/FastAPI executes background tasks before the client request completes
     refreshed = (await session.execute(select(Document).where(Document.pub_id == doc_id))).scalar_one()
+    assert refreshed.state == "pending"
+
+    # In tests, execute the queued workflow explicitly (isolated from worker)
+    await ingest_document(refreshed.pub_id)
+
+    await session.refresh(refreshed)
     assert refreshed.state == "ready"
-    assert refreshed.summary == "Summary generated via FastAPI BackgroundTasks."
+    assert refreshed.summary == "Summary generated via DBOS workflow."
     assert refreshed.embedding_failure_count == 0
     assert refreshed.summary_failure_count == 0
 
@@ -184,19 +189,19 @@ async def test_ingest_document_embedding_failure_transitions_to_failed(
     )
 
     # Attempt 1
-    await ingest_document(doc.pub_id)
+    await ingest_document(doc.pub_id, wait=True)
     await session.refresh(doc)
     assert doc.state == "pending"
     assert doc.embedding_failure_count == 1
 
     # Attempt 2
-    await ingest_document(doc.pub_id)
+    await ingest_document(doc.pub_id, wait=True)
     await session.refresh(doc)
     assert doc.state == "pending"
     assert doc.embedding_failure_count == 2
 
     # Attempt 3 (reaches MAX_EMBEDDING_FAILURES = 3)
-    await ingest_document(doc.pub_id)
+    await ingest_document(doc.pub_id, wait=True)
     await session.refresh(doc)
     assert doc.state == "failed"
     assert doc.embedding_failure_count == 3

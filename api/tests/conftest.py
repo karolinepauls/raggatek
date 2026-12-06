@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engin
 from alembic import command
 from api import config, db, main
 from api.models import Client, Document
+from api.workflows import destroy_dbos, init_dbos, launch_dbos, recreate_dbos_client
 
 PROJECT_ROOT = Path(__file__).parent.parent
 
@@ -33,7 +34,7 @@ CREATE_TEST_DB_FROM_TEMPLATE = text(f"CREATE DATABASE {TEST_DB_NAME} TEMPLATE {T
 
 @pytest.fixture(scope="session", autouse=True)
 def auto_configure_test_env() -> None:
-    """Set test environment, db, and vector collection."""
+    """Set test environment, db, and the embedding DB."""
     config.ENVIRONMENT = config.Environment.test
     config.POSTGRES_DB = TEST_DB_NAME
     config.QDRANT_COLLECTION = "test_documents"
@@ -69,6 +70,11 @@ async def db_schema() -> None:
 
     await run_migrations()
 
+    # Initialize DBOS schema in the test database before creating the template.
+    init_dbos(as_worker=True)
+    await launch_dbos(as_worker=True)
+    destroy_dbos()  # Leaves DBOS schema.
+
     # Save the test database as a template for fast restoration between tests.
     async with db_setup_engine.connect() as conn:
         await conn.execute(CLOSE_OTHER_CONNECTIONS, {"db": TEST_DB_NAME})
@@ -80,6 +86,7 @@ async def db_schema() -> None:
 
 @pytest.fixture(scope="function")
 async def clean_db(db_schema: None) -> None:
+    destroy_dbos()
     db_setup_engine = get_db_setup_engine()
 
     # Restore the test DB from its template.
@@ -89,6 +96,7 @@ async def clean_db(db_schema: None) -> None:
         await conn.execute(CREATE_TEST_DB_FROM_TEMPLATE)
 
     await db_setup_engine.dispose()
+    recreate_dbos_client()
 
 
 @pytest.fixture(scope="function")

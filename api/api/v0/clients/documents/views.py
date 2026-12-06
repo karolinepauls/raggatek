@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
@@ -18,11 +18,11 @@ from api.v0.clients.documents.schemas import (
     DocumentResponse,
     DocumentUpdate,
 )
-from api.workflows.ingest import ingest_document
+from api.workflows.ingest import enqueue_document_ingestion_in_transaction
 
 router = APIRouter()
 
-MAX_LIMIT = 100
+RECORDS_PER_PAGE_LIMIT = 100
 
 
 @router.post(
@@ -34,7 +34,6 @@ async def create_document(
     client_id: Annotated[UUID, Path()],
     doc_in: DocumentCreate,
     session: Annotated[AsyncSession, Depends(get_async_session)],
-    background_tasks: BackgroundTasks,
 ) -> DocumentResponse:
     result = await session.execute(select(Client).where(Client.pub_id == client_id))
     client = result.scalar_one_or_none()
@@ -43,10 +42,13 @@ async def create_document(
 
     document = Document(client_id=client.priv_id, **doc_in.model_dump())
     session.add(document)
+    await session.flush()
+
+    await enqueue_document_ingestion_in_transaction(session, document.pub_id)
+
     await session.commit()
     await session.refresh(document)
 
-    background_tasks.add_task(ingest_document, document.pub_id)
     return DocumentResponse.model_validate(document)
 
 
@@ -55,7 +57,7 @@ async def list_documents(
     client_id: Annotated[UUID, Path()],
     session: Annotated[AsyncSession, Depends(get_async_session)],
     next_token: str | None = Query(default=None, alias="next"),
-    limit: int = Query(default=MAX_LIMIT, le=MAX_LIMIT, ge=1),
+    limit: int = Query(default=RECORDS_PER_PAGE_LIMIT, le=RECORDS_PER_PAGE_LIMIT, ge=1),
 ) -> DocumentListResponse:
     result = await session.execute(select(Client).where(Client.pub_id == client_id))
     client = result.scalar_one_or_none()
@@ -100,7 +102,6 @@ async def update_document(
     doc_id: Annotated[UUID, Path()],
     doc_in: DocumentUpdate,
     session: Annotated[AsyncSession, Depends(get_async_session)],
-    background_tasks: BackgroundTasks,
 ) -> DocumentResponse:
     client_result = await session.execute(select(Client).where(Client.pub_id == client_id))
     client = client_result.scalar_one_or_none()
@@ -124,12 +125,11 @@ async def update_document(
     if content_changed:
         document.state = "pending"
         document.summary = None
+        await session.flush()
+        await enqueue_document_ingestion_in_transaction(session, document.pub_id)
 
     await session.commit()
     await session.refresh(document)
-
-    if content_changed:
-        background_tasks.add_task(ingest_document, document.pub_id)
 
     return DocumentResponse.model_validate(document)
 
@@ -142,7 +142,6 @@ async def delete_document(
     client_id: Annotated[UUID, Path()],
     doc_id: Annotated[UUID, Path()],
     session: Annotated[AsyncSession, Depends(get_async_session)],
-    background_tasks: BackgroundTasks,
 ) -> None:
     client_result = await session.execute(select(Client).where(Client.pub_id == client_id))
     client = client_result.scalar_one_or_none()
@@ -157,4 +156,4 @@ async def delete_document(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
     await session.delete(document)
     await session.commit()
-    background_tasks.add_task(delete_document_points, doc_id)
+    await delete_document_points(doc_id)
