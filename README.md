@@ -5,9 +5,10 @@ Semantic document indexing service with omnisearch.
 
 **tl;dr:**:
 
+- To start the stack, check **Quickstart** below.
+- API docs: http://localhost:8000/docs
 - Postgres as the main DB - connect via `make db`.
 - Qdrant for embeddings and full text search - Dashboard at: http://localhost:6333/dashboard
-- To start the stack, check **Quickstart** below.
 - To load data, run e.g. `./scripts/load_bbc.py 1 20` to load files from 1 to 20. You will need to provide
   `OPENROUTER_API_KEY=` in ./api/env/local.env. Ideally, restrict this key's budget to $20. It's plenty for our use.
 - To monitor the app, `docker compose logs -f`
@@ -17,13 +18,15 @@ Semantic document indexing service with omnisearch.
 - **DIY**: instead of heavy dependencies, most 3rd party API client code is generated. This was actually suggested by
   the agent. A sign of our times.
 - Tests do not pollute the dev DB or dev document indexes, and do not start jobs in the dev worker.
+- Utility makefile commands.
+- Utility scripts in ./scripts - runnable on the host.
 
-### Shortcuts
+### Implementation-specific shortcuts
 
 - Semaphores are in-process rather than distributed.
 - In-process embedding vector cache.
 - DBOS running with default settings.
-- No cleanup job on doucment deletion.
+- No cleanup job on document deletion.
 - Document text stored in Postgres rather than in a bucket.
 - Text similarity reranking is a generated hodgepodge.
 
